@@ -30,7 +30,10 @@ button{background:var(--ac);border:0;border-radius:6px;padding:6px 10px;cursor:p
 </head>
 <body>
 <header><h1>Trayectorias escolares – Nivel Secundario 2024 · Jujuy</h1>
-<p>Valores por departamento sobre mapa satelital y raster interpolado. Posiciones aproximadas (centroides), ver nota al pie.</p></header>
+<p>Valores por Departamento.</p> 
+<p>Dato Importante: la Trayectoria se genera a partir de los datos del RA 2025 para período anterior (2024).</p>
+</header>
+
 <div class="layout">
 <aside class="card">
 <h3>Filtros</h3>
@@ -49,7 +52,9 @@ button{background:var(--ac);border:0;border-radius:6px;padding:6px 10px;cursor:p
 <div class="row"><div class="card"><h3 id="ct1">Ranking</h3><canvas id="bar"></canvas></div>
 <div class="card"><h3>Promovidos / No promovidos / Egresados (%)</h3><canvas id="stack"></canvas></div></div>
 <div class="card" style="margin-top:14px"><h3>Tabla de datos (clic en encabezado para ordenar)</h3><div class="tw"><table id="tbl"></table></div></div>
-<p style="color:var(--mut);font-size:12px">Nota: los polígonos WKT del archivo original vienen truncados, por lo que se ubicaron los departamentos por centroide aproximado. Con un GeoJSON completo se pueden dibujar los límites exactos.</p>
+<p style="color: #40E0D0; font-size: 12px; text-align: center;">
+  Ministerio de Educación, Secretaría de Planeamiento Estratégico (spee.secretaria@jujuy.edu.ar) , Dirección de Planeamiento, Información y Evaluación Educativa (spee.dpiee@jujuy.edu.ar) , Mapa Educativo (spee.dpiee.mapaeducativo@jujuy.edu.ar) .
+</p>
 </main></div>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
@@ -136,7 +141,7 @@ function table(data){
 const bar=new Chart($('bar'),{type:'bar',data:{labels:[],datasets:[]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'}}}}});
 bar.options.indexAxis='x';bar.options.scales={x:{ticks:{color:'#94a3b8'}},y:{type:'linear',ticks:{color:'#94a3b8'}}};
 const stack=new Chart($('stack'),{type:'bar',data:{labels:[],datasets:[]},options:{plugins:{legend:{labels:{color:'#e2e8f0'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'}}}}});
-const lg=L.control({position:'bottomright'});lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML='Bajo<i></i>Alto<br>(escala logarítmica)';d.style.width='140px';return d};lg.addTo(map);
+const lg=L.control({position:'bottomright'});lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML='Bajo<i></i>Alto<br>((-) --> (+))';d.style.width='140px';return d};lg.addTo(map);
 ['metric','min','showRaster','showPts'].forEach(i=>$(i).addEventListener('input',()=>{$('minv').textContent=$('min').value;render()}));
 document.querySelectorAll('.dc').forEach(c=>c.onchange=render);
 $('op').oninput=()=>{$('opv').textContent=$('op').value;if(rasterLayer)rasterLayer.setOpacity($('op').value/100)};
