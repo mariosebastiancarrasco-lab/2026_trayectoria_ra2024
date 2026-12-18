@@ -1,0 +1,147 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trayectorias Secundario 2024 – Jujuy</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<style>
+:root{--bg:#0f172a;--card:#1e293b;--tx:#e2e8f0;--mut:#94a3b8;--ac:#38bdf8}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,Segoe UI,Arial;background:var(--bg);color:var(--tx)}
+header{padding:14px 20px;border-bottom:1px solid #334155}header h1{margin:0;font-size:20px}header p{margin:4px 0 0;color:var(--mut);font-size:13px}
+.layout{display:grid;grid-template-columns:300px 1fr;gap:14px;padding:14px}
+@media(max-width:900px){.layout{grid-template-columns:1fr}}
+.card{background:var(--card);border-radius:10px;padding:12px}
+.card h3{margin:0 0 8px;font-size:14px;color:var(--ac)}
+label{display:block;font-size:12px;color:var(--mut);margin:8px 0 3px}
+select,input[type=range]{width:100%}select{background:#0f172a;color:var(--tx);border:1px solid #475569;border-radius:6px;padding:6px}
+.chk{display:flex;flex-wrap:wrap;gap:4px}.chk label{margin:0;display:flex;align-items:center;gap:4px;background:#0f172a;border-radius:6px;padding:3px 6px;color:var(--tx);cursor:pointer}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:10px;margin-bottom:14px}
+.kpi{background:var(--card);border-radius:10px;padding:10px}.kpi b{display:block;font-size:22px}.kpi span{font-size:12px;color:var(--mut)}
+#map{height:520px;border-radius:10px}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:14px}@media(max-width:900px){.row{grid-template-columns:1fr}}
+canvas{max-height:300px}
+table{width:100%;border-collapse:collapse;font-size:12px}th,td{padding:5px 6px;text-align:right;border-bottom:1px solid #334155}th{cursor:pointer;color:var(--ac);position:sticky;top:0;background:var(--card)}
+td:first-child,th:first-child{text-align:left}.tw{max-height:340px;overflow:auto}
+.legend{background:#0f172ae6;color:#e2e8f0;padding:8px;border-radius:6px;font-size:11px}
+.legend i{display:inline-block;width:100%;height:10px;background:linear-gradient(90deg,#440154,#3b528b,#21908d,#5dc863,#fde725)}
+button{background:var(--ac);border:0;border-radius:6px;padding:6px 10px;cursor:pointer;margin-top:8px}
+</style>
+</head>
+<body>
+<header><h1>Trayectorias escolares – Nivel Secundario 2024 · Jujuy</h1>
+<p>Valores por departamento sobre mapa satelital y raster interpolado. Posiciones aproximadas (centroides), ver nota al pie.</p></header>
+<div class="layout">
+<aside class="card">
+<h3>Filtros</h3>
+<label>Indicador a mapear</label><select id="metric"></select>
+<label>Mapa base</label><select id="base"><option value="sat">Satelital (Esri)</option><option value="topo">Relieve (OpenTopoMap)</option><option value="osm">Calles (OSM)</option><option value="dark">Oscuro (Carto)</option></select>
+<label>Opacidad raster: <span id="opv">60</span>%</label><input type="range" id="op" min="0" max="100" value="60">
+<label><input type="checkbox" id="showRaster" checked> Capa raster (IDW)</label>
+<label><input type="checkbox" id="showPts" checked> Círculos por departamento</label>
+<label>Matrícula mínima (último día): <span id="minv">0</span></label><input type="range" id="min" min="0" max="27000" step="50" value="0">
+<label>Departamentos</label><div class="chk" id="deps"></div>
+<button id="all">Todos / ninguno</button>
+</aside>
+<main>
+<div class="kpis" id="kpis"></div>
+<div id="map"></div>
+<div class="row"><div class="card"><h3 id="ct1">Ranking</h3><canvas id="bar"></canvas></div>
+<div class="card"><h3>Promovidos / No promovidos / Egresados (%)</h3><canvas id="stack"></canvas></div></div>
+<div class="card" style="margin-top:14px"><h3>Tabla de datos (clic en encabezado para ordenar)</h3><div class="tw"><table id="tbl"></table></div></div>
+<p style="color:var(--mut);font-size:12px">Nota: los polígonos WKT del archivo original vienen truncados, por lo que se ubicaron los departamentos por centroide aproximado. Con un GeoJSON completo se pueden dibujar los límites exactos.</p>
+</main></div>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+<script>
+const D=[
+["COCHINOCA",-22.75,-65.90,1347,22,49,1320,789,374,157,0,0,148],
+["DR. M. BELGRANO",-24.10,-65.40,26682,456,600,26538,13550,8423,4565,90,86,3203],
+["EL CARMEN",-24.35,-65.20,10294,105,247,10152,5095,3133,1924,8,1,975],
+["HUMAHUACA",-23.20,-65.35,1718,18,56,1680,846,576,258,7,0,179],
+["LEDESMA",-23.80,-64.80,7978,88,154,7912,4007,2319,1586,19,5,883],
+["PALPALÁ",-24.26,-65.21,4853,68,86,4835,1929,1969,937,5,0,456],
+["RINCONADA",-22.44,-66.17,157,1,2,156,128,24,4,0,0,27],
+["SAN ANTONIO",-24.38,-65.38,294,5,15,284,103,133,48,10,0,40],
+["SAN PEDRO",-24.23,-64.87,7533,83,92,7524,4685,1769,1070,112,12,883],
+["SANTA BÁRBARA",-24.05,-64.50,1600,39,57,1582,785,503,294,0,0,144],
+["SANTA CATALINA",-21.95,-66.05,211,5,11,205,113,60,32,0,0,23],
+["SUSQUES",-23.40,-66.50,318,3,20,301,185,69,47,0,0,50],
+["TILCARA",-23.58,-65.40,1720,10,49,1681,1115,451,115,251,14,272],
+["TUMBAYA",-23.85,-65.46,254,3,9,248,134,73,41,0,5,44],
+["VALLE GRANDE",-23.65,-64.90,226,11,12,225,170,32,23,2,0,30],
+["YAVI",-22.13,-65.46,2441,24,66,2399,1130,797,472,548,35,287]
+].map(a=>({n:a[0],lat:a[1],lon:a[2],mat_ant:a[3],ent:a[4],sal:a[5],mat_fin:a[6],prom:a[7],prom_ex:a[8],nopro:a[9],reg:a[10],otros:a[11],egr:a[12],
+ pct_prom:(a[7]+a[8])/(a[7]+a[8]+a[9])*100,pct_nopro:a[9]/(a[7]+a[8]+a[9])*100,pct_egr:a[12]/a[6]*100,pct_sal:a[5]/a[3]*100}));
+const M={mat_fin:"Matrícula último día",mat_ant:"Matrícula año anterior",ent:"Entrados",sal:"Salidos",prom:"Promovidos",prom_ex:"Promovidos con examen",nopro:"No promovidos",reg:"Prom. dic–feb de otra escuela",otros:"Otros promovidos",egr:"Egresados",pct_prom:"% Promoción",pct_nopro:"% No promovidos",pct_egr:"% Egreso (s/matrícula)",pct_sal:"% Salidos"};
+const fmt=v=>v.toLocaleString('es-AR',{maximumFractionDigits:1});
+const $=id=>document.getElementById(id);
+$('metric').innerHTML=Object.entries(M).map(([k,v])=>`<option value="${k}">${v}</option>`).join('');
+$('deps').innerHTML=D.map(d=>`<label><input type="checkbox" class="dc" value="${d.n}" checked>${d.n}</label>`).join('');
+const map=L.map('map',{zoomControl:true}).setView([-23.4,-65.4],7);
+const bases={sat:L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri World Imagery'}),
+topo:L.tileLayer('https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',{attribution:'OpenTopoMap'}),
+osm:L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'© OpenStreetMap'}),
+dark:L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',{attribution:'© CARTO'})};
+const labels=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}',{attribution:'Esri'}).addTo(map);
+let curBase=bases.sat.addTo(map);
+const ramp=[[68,1,84],[59,82,139],[33,144,141],[93,200,99],[253,231,37]];
+function col(t){t=Math.max(0,Math.min(1,t))*4;const i=Math.min(3,Math.floor(t)),f=t-i,a=ramp[i],b=ramp[i+1];return a.map((x,k)=>Math.round(x+(b[k]-x)*f));}
+const B=[[-24.7,-67.3],[-21.7,-64.0]];let rasterLayer=null,ptsLayer=L.layerGroup().addTo(map);
+function sel(){const on=[...document.querySelectorAll('.dc:checked')].map(c=>c.value),mn=+$('min').value;return D.filter(d=>on.includes(d.n)&&d.mat_fin>=mn);}
+function norm(vals,v){const t=vals.map(x=>Math.log10(1+Math.max(0,x)));const lo=Math.min(...t),hi=Math.max(...t);return(Math.log10(1+Math.max(0,v))-lo)/((hi-lo)||1);}
+function raster(data,k){
+ if(rasterLayer){map.removeLayer(rasterLayer);rasterLayer=null}
+ if(!$('showRaster').checked||!data.length)return;
+ const W=180,H=200,c=document.createElement('canvas');c.width=W;c.height=H;const x=c.getContext('2d'),im=x.createImageData(W,H);
+ const vals=data.map(d=>d[k]);
+ for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+  const lat=B[1][0]-(B[1][0]-B[0][0])*j/H,lon=B[0][1]+(B[1][1]-B[0][1])*i/W;
+  let sw=0,sv=0,dm=1e9;
+  for(const d of data){const dd=(d.lat-lat)**2+(d.lon-lon)**2+1e-5;dm=Math.min(dm,dd);const w=1/(dd*dd);sw+=w;sv+=w*norm(vals,d[k]);}
+  const cc=col(sv/sw),a=Math.max(0,Math.min(1,1.2-Math.sqrt(dm)/1.2));
+  const p=(j*W+i)*4;im.data[p]=cc[0];im.data[p+1]=cc[1];im.data[p+2]=cc[2];im.data[p+3]=Math.round(255*a);
+ }
+ x.putImageData(im,0,0);
+ rasterLayer=L.imageOverlay(c.toDataURL(),[[B[0][0],B[0][1]],[B[1][0],B[1][1]]],{opacity:$('op').value/100,className:'rs'}).addTo(map);
+ rasterLayer.bringToBack();bases[$('base').value].bringToBack();
+}
+function render(){
+ const k=$('metric').value,data=sel(),vals=data.map(d=>d[k]);
+ // KPIs
+ const S=f=>data.reduce((a,d)=>a+d[f],0);
+ const tp=S('prom')+S('prom_ex'),tt=tp+S('nopro');
+ $('kpis').innerHTML=[["Departamentos",data.length],["Matrícula final",fmt(S('mat_fin'))],["Entrados / Salidos",fmt(S('ent'))+" / "+fmt(S('sal'))],["Promovidos",fmt(tp)],["No promovidos",fmt(S('nopro'))],["Egresados",fmt(S('egr'))],["% Promoción",tt?fmt(tp/tt*100)+"%":"–"]].map(([a,b])=>`<div class="kpi"><b>${b}</b><span>${a}</span></div>`).join('');
+ // circles
+ ptsLayer.clearLayers();
+ if($('showPts').checked&&data.length){const mx=Math.max(...vals.map(v=>Math.max(v,0)))||1;
+ data.forEach(d=>{const t=norm(vals,d[k]),c=col(t);
+  L.circleMarker([d.lat,d.lon],{radius:8+22*Math.sqrt(Math.max(d[k],0)/mx),color:'#fff',weight:2,fillColor:`rgb(${c})`,fillOpacity:.85})
+  .bindTooltip(`<b>${d.n}</b><br>${M[k]}: ${fmt(d[k])}<br>Matrícula: ${fmt(d.mat_fin)}<br>Promoción: ${fmt(d.pct_prom)}%<br>Egresados: ${fmt(d.egr)}`).addTo(ptsLayer);
+  L.marker([d.lat,d.lon],{icon:L.divIcon({className:'',html:`<div style="color:#fff;font:600 10px system-ui;text-shadow:0 0 3px #000,0 0 3px #000;white-space:nowrap;transform:translate(-50%,22px)">${d.n}</div>`})}).addTo(ptsLayer);});}
+ raster(data,k);
+ // bar
+ const s=[...data].sort((a,b)=>b[k]-a[k]);
+ bar.data={labels:s.map(d=>d.n),datasets:[{label:M[k],data:s.map(d=>d[k]),backgroundColor:s.map(d=>`rgb(${col(norm(vals,d[k]))})`)}]};bar.options.scales.y.type=['mat_fin','mat_ant'].includes(k)?'logarithmic':'linear';bar.update();$('ct1').textContent="Ranking: "+M[k];
+ stack.data={labels:data.map(d=>d.n),datasets:[{label:'% Promoción',data:data.map(d=>d.pct_prom),backgroundColor:'#22c55e'},{label:'% No promovidos',data:data.map(d=>d.pct_nopro),backgroundColor:'#ef4444'},{label:'% Egreso',data:data.map(d=>d.pct_egr),backgroundColor:'#38bdf8'}]};stack.update();
+ table(data);
+}
+let sortK='mat_fin',asc=false;
+function table(data){
+ const ks=Object.keys(M);
+ const rows=[...data].sort((a,b)=>(sortK=='n'?a.n.localeCompare(b.n):a[sortK]-b[sortK])*(asc?1:-1));
+ $('tbl').innerHTML=`<tr><th data-k="n">Departamento</th>${ks.map(k=>`<th data-k="${k}">${M[k]}</th>`).join('')}</tr>`+rows.map(d=>`<tr><td>${d.n}</td>${ks.map(k=>`<td>${fmt(d[k])}</td>`).join('')}</tr>`).join('');
+ document.querySelectorAll('#tbl th').forEach(th=>th.onclick=()=>{const k=th.dataset.k;asc=sortK==k?!asc:false;sortK=k;table(sel());});
+}
+const bar=new Chart($('bar'),{type:'bar',data:{labels:[],datasets:[]},options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'}}}}});
+bar.options.indexAxis='x';bar.options.scales={x:{ticks:{color:'#94a3b8'}},y:{type:'linear',ticks:{color:'#94a3b8'}}};
+const stack=new Chart($('stack'),{type:'bar',data:{labels:[],datasets:[]},options:{plugins:{legend:{labels:{color:'#e2e8f0'}}},scales:{x:{ticks:{color:'#94a3b8'}},y:{ticks:{color:'#94a3b8'}}}}});
+const lg=L.control({position:'bottomright'});lg.onAdd=()=>{const d=L.DomUtil.create('div','legend');d.innerHTML='Bajo<i></i>Alto<br>(escala logarítmica)';d.style.width='140px';return d};lg.addTo(map);
+['metric','min','showRaster','showPts'].forEach(i=>$(i).addEventListener('input',()=>{$('minv').textContent=$('min').value;render()}));
+document.querySelectorAll('.dc').forEach(c=>c.onchange=render);
+$('op').oninput=()=>{$('opv').textContent=$('op').value;if(rasterLayer)rasterLayer.setOpacity($('op').value/100)};
+$('base').onchange=()=>{map.removeLayer(curBase);curBase=bases[$('base').value].addTo(map);curBase.bringToBack()};
+$('all').onclick=()=>{const cs=[...document.querySelectorAll('.dc')],a=cs.every(c=>c.checked);cs.forEach(c=>c.checked=!a);render()};
+render();
+</script>
+</body></html>
